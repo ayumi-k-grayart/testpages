@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>社用車一覧</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: "Hiragino Sans", "Meiryo", sans-serif; background: #F5F5F3; color: #1a1a1a; min-height: 100vh; }
+  .container { max-width: 900px; margin: 0 auto; padding: 2rem 1rem; }
+  h1 { font-size: 1.4rem; font-weight: 600; margin-bottom: 1.25rem; }
+
+  input[type="text"] { width: 100%; padding: 8px 12px; font-size: 14px; border: 1px solid #ddd; border-radius: 8px; background: #fff; margin-bottom: 12px; outline: none; }
+  input[type="text"]:focus { border-color: #aaa; }
+
+  .dept-filters { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 1.25rem; }
+  .dept-btn { font-size: 12px; padding: 4px 13px; border-radius: 20px; border: 1px solid #ddd; background: transparent; color: #666; cursor: pointer; transition: all 0.15s; }
+  .dept-btn.active { border: none; font-weight: 500; }
+
+  .layout { display: flex; gap: 16px; align-items: flex-start; }
+  .list { flex: 1; display: flex; flex-direction: column; gap: 8px; }
+
+  .card { border: 1px solid #e0e0e0; border-radius: 10px; padding: 10px 14px; cursor: pointer; background: #fff; transition: border-color 0.1s, background 0.1s; }
+  .card:hover { border-color: #bbb; }
+  .card.selected { border: 1.5px solid #4a90d9; background: #EEF5FD; }
+  .card-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 3px; }
+  .card-alias { font-weight: 500; font-size: 15px; }
+  .card-sub { font-size: 12px; color: #888; }
+
+  .badge { font-size: 11px; padding: 2px 9px; border-radius: 20px; font-weight: 500; white-space: nowrap; }
+  .badge-lease { background: #F1EFE8; color: #5F5E5A; }
+
+  .detail { width: 380px; flex-shrink: 0; border: 1px solid #e0e0e0; border-radius: 12px; padding: 16px; background: #fff; position: sticky; top: 16px; display: none; }
+  .detail.show { display: block; }
+  .detail-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 12px; }
+  .detail-name { font-weight: 500; font-size: 17px; }
+  .detail-sub { font-size: 13px; color: #888; margin-top: 2px; }
+  .close-btn { background: none; border: none; font-size: 16px; cursor: pointer; color: #888; padding: 0; }
+  .detail-divider { border: none; border-top: 1px solid #eee; margin: 12px 0; }
+  table.info { width: 100%; border-collapse: collapse; font-size: 13px; }
+  table.info td { padding: 5px 0; vertical-align: top; }
+  table.info td:first-child { color: #888; width: 64px; }
+
+  .size-box { background: #F5F5F3; border-radius: 8px; padding: 10px 12px; margin-top: 12px; }
+  .size-label { font-size: 11px; color: #888; margin-bottom: 6px; }
+  .size-figures { display: flex; gap: 16px; justify-content: center; align-items: flex-end; }
+  .size-fig { text-align: center; }
+  .size-fig-label { font-size: 10px; color: #888; margin-bottom: 4px; }
+  .size-dim { font-size: 10px; color: #888; margin-top: 3px; }
+
+  .photo-box { background: #F5F5F3; border-radius: 8px; padding: 10px 12px; margin-top: 12px; }
+  .photo-box img { width: 100%; border-radius: 6px; display: block; max-height: 160px; object-fit: cover; cursor: zoom-in; }
+  .photo-empty { text-align: center; font-size: 12px; color: #aaa; padding: 20px 12px; }
+  .photo-hint { font-size: 11px; color: #aaa; text-align: right; margin-top: 4px; }
+
+  /* モーダル */
+  #modal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.75); z-index: 1000; align-items: center; justify-content: center; cursor: zoom-out; }
+  #modal.show { display: flex; }
+  #modal img { max-width: 90vw; max-height: 90vh; border-radius: 10px; box-shadow: 0 8px 40px rgba(0,0,0,0.5); }
+  #modal-close { position: fixed; top: 16px; right: 20px; color: #fff; font-size: 28px; cursor: pointer; line-height: 1; }
+
+  .empty { text-align: center; color: #888; padding: 2rem; font-size: 14px; }
+
+  @media (max-width: 600px) {
+    .layout { flex-direction: column; }
+    .detail { width: 100%; position: static; }
+  }
+</style>
+</head>
+<body>
+
+<div id="modal" onclick="closeModal()">
+  <span id="modal-close">✕</span>
+  <img id="modal-img" src="" alt="">
+</div>
+
+<div class="container">
+  <h1>🚗 社用車一覧</h1>
+  <input type="text" id="search" placeholder="呼称・車両名・ナンバーで検索..." oninput="render()">
+  <div class="dept-filters" id="deptFilters"></div>
+  <div class="layout">
+    <div class="list" id="list"></div>
+    <div class="detail" id="detail"></div>
+  </div>
+</div>
+
+<script>
+// ▼▼▼ 画像フォルダの設定 ▼▼▼
+// このHTMLファイルと同じ場所に「images」フォルダを作り
+// 呼称と同じファイル名（例: ハイエース№1.jpg）で写真を入れてください。
+const IMAGE_FOLDER = "images";
+const IMAGE_EXT = ".jpg"; // PNGの場合は ".png" に変更
+
+// 写真を置いた呼称をここに追加してください
+// 例: const vehicleImages = ["ハイエース№1", "K-1", "S-1"];
+const vehicleImages = ["ハイエース№1", "K-1", "S-1","ハイエース№2","ハイエース№3","ハイエースE","D-1"];
+// ▲▲▲ ここまで ▲▲▲
+
+const vehicles = [
+  { no:1,    dept:"木工",       name:"ダイナ3.5t",             alias:"平ロング№1",    plate:"多摩 100 す 7610",  len:737, wid:219, hgt:224, cap:"3",    fuel:"軽油",    note:"" },
+  { no:2,    dept:"木工",       name:"ダイナ2t",               alias:"平№2",          plate:"多摩 100 す 7848",  len:617, wid:199, hgt:223, cap:"3",    fuel:"軽油",    note:"" },
+  { no:3,    dept:"木工",       name:"ダイナ2t",               alias:"平№3",          plate:"多摩 100 す 7411",  len:617, wid:199, hgt:222, cap:"3",    fuel:"軽油",    note:"" },
+  { no:4,    dept:"木工",       name:"ダイナ2t",               alias:"平№4",          plate:"多摩 100 す 8056",  len:617, wid:199, hgt:223, cap:"3",    fuel:"軽油",    note:"" },
+  { no:5,    dept:"木工",       name:"デュトロ",               alias:"平№5",          plate:"多摩 100 そ 241",   len:618, wid:200, hgt:225, cap:"3",    fuel:"軽油",    note:"リース" },
+  { no:6,    dept:"木工",       name:"デュトロ",               alias:"平№6",          plate:"多摩 100 そ 251",   len:618, wid:200, hgt:225, cap:"3",    fuel:"軽油",    note:"リース" },
+  { no:7,    dept:"木工",       name:"ダイナ200",              alias:"中箱",          plate:"多摩 100 せ 1107",  len:555, wid:191, hgt:306, cap:"3",    fuel:"軽油",    note:"" },
+  { no:8,    dept:"木工",       name:"ダイナ",                 alias:"特箱№1",        plate:"多摩 100 せ 1162",  len:649, wid:219, hgt:350, cap:"3",    fuel:"軽油",    note:"" },
+  { no:9,    dept:"木工",       name:"ダイナ",                 alias:"特箱№2",        plate:"多摩 100 せ 3223",  len:649, wid:219, hgt:350, cap:"3",    fuel:"軽油",    note:"" },
+  { no:10,   dept:"木工",       name:"ダイハツハイゼット",     alias:"ダイハツ№2",    plate:"多摩 480 た 7348",  len:339, wid:147, hgt:187, cap:"2(4)", fuel:"ガソリン",note:"" },
+  { no:11,   dept:"木工",       name:"ハイエース",             alias:"ハイエース№1",  plate:"多摩 400 な 928",   len:469, wid:169, hgt:198, cap:"3(6)", fuel:"ガソリン",note:"トヨタレンタリース" },
+  { no:12,   dept:"木工",       name:"レジアスエース",         alias:"ハイエース№2",  plate:"多摩 100 せ 3476",  len:538, wid:188, hgt:228, cap:"2(5)", fuel:"軽油",    note:"" },
+  { no:13,   dept:"木工",       name:"ハイエースバンDX",       alias:"ハイエース№3",  plate:"多摩 100 せ 4324",  len:538, wid:188, hgt:228, cap:"2(5)", fuel:"軽油",    note:"" },
+  { no:14,   dept:"塗装",       name:"レジアスエース",         alias:"P-1",           plate:"多摩 100 せ 1137",  len:469, wid:169, hgt:224, cap:"3(6)", fuel:"ガソリン",note:"" },
+  { no:15,   dept:"塗装",       name:"ハイエース",             alias:"P-2",           plate:"多摩 100 せ 618",   len:469, wid:169, hgt:224, cap:"3(6)", fuel:"ガソリン",note:"" },
+  { no:16,   dept:"経師",       name:"レジアスエースDX",       alias:"K-1",           plate:"多摩 430 さ 9010",  len:469, wid:169, hgt:198, cap:"3(6)", fuel:"軽油",    note:"" },
+  { no:17,   dept:"発泡",       name:"ハイエース",             alias:"S-1",           plate:"多摩 130 さ 8676",  len:538, wid:188, hgt:228, cap:"3(6)", fuel:"ガソリン",note:"" },
+  { no:18,   dept:"営業",       name:"プロボックス",           alias:"プロボックス",  plate:"多摩 430 た 412",   len:424, wid:169, hgt:152, cap:"2(5)", fuel:"ガソリン",note:"神奈川トヨタ" },
+  { no:19,   dept:"営業",       name:"プリウスα",             alias:"プリウスα№1",  plate:"多摩 302 は 3940",  len:461, wid:177, hgt:157, cap:"5",    fuel:"ガソリン",note:"" },
+  { no:20,   dept:"営業",       name:"シエンタ",               alias:"シエンタ",      plate:"多摩 536 ひ 0901",  len:426, wid:169, hgt:167, cap:"7",    fuel:"ガソリン",note:"" },
+  { no:21,   dept:"営業",       name:"エスティマハイブリッド", alias:"エスティマHV",  plate:"多摩 302 は 7350",  len:480, wid:182, hgt:176, cap:"7",    fuel:"ガソリン",note:"" },
+  { no:22,   dept:"営業",       name:"ハイエースバン",         alias:"ハイエースE",   plate:"多摩 400 ぬ 3888",  len:469, wid:169, hgt:198, cap:"3(6)", fuel:"軽油",    note:"" },
+  { no:23,   dept:"営業",       name:"AQUA",                   alias:"AQUA",          plate:"多摩 535 ろ 901",   len:408, wid:169, hgt:148, cap:"5",    fuel:"ガソリン",note:"神奈川トヨタ" },
+  { no:24,   dept:"営業（CC）", name:"bZ4X",                   alias:"bZ4X_C",        plate:"多摩 303 も 7263",  len:469, wid:186, hgt:165, cap:"5",    fuel:"電力",    note:"" },
+  { no:25,   dept:"製作（SS）", name:"bZ4X",                   alias:"bZ4X_S",        plate:"多摩 303 も 7264",  len:469, wid:186, hgt:165, cap:"5",    fuel:"電力",    note:"" },
+  { no:26,   dept:"資材",       name:"KOMATSU T025Y643",       alias:"コマツフォークリフト", plate:"町田市 2126", len:null,wid:null,hgt:null,cap:"",    fuel:"",        note:"" },
+  { no:27,   dept:"美装建",     name:"アトレー",               alias:"ATRAI№1",       plate:"多摩 480 な 9731",  len:339, wid:147, hgt:189, cap:"(4)2", fuel:"ガソリン",note:"" },
+  { no:28,   dept:"美装建",     name:"アトレー",               alias:"ATRAI№2",       plate:"多摩 480 な 9731",  len:339, wid:147, hgt:189, cap:"(4)2", fuel:"ガソリン",note:"" },
+  { no:29,   dept:"デザイン",   name:"ハイエース",             alias:"D-1",           plate:"多摩 400 ぬ 4040",  len:469, wid:169, hgt:198, cap:"3(6)", fuel:"軽油",    note:"リース" },
+  { no:"R01",dept:"レンタカー", name:"ハイエース",             alias:"R01",           plate:"多摩 400 わ 6201",  len:469, wid:169, hgt:198, cap:"3(6)", fuel:"ガソリン",note:"ヨシノレンタカー" },
+  { no:"R98",dept:"レンタカー", name:"ハイエース",             alias:"R98",           plate:"多摩 400 わ 6198",  len:469, wid:169, hgt:198, cap:"3(6)", fuel:"ガソリン",note:"ヨシノレンタカー" },
+  { no:"R平",dept:"レンタカー", name:"ダイナ",                 alias:"R平1.25",       plate:"川崎 400 わ 5917",  len:469, wid:169, hgt:196, cap:"3",    fuel:"ガソリン",note:"ヨシノレンタカー" },
+  { no:"RE", dept:"レンタカー", name:"エブリー",               alias:"Rエブリー43",   plate:"川崎 480 わ 1743",  len:339, wid:147, hgt:189, cap:"2(4)", fuel:"ガソリン",note:"ヨシノレンタカー" },
+];
+
+const deptColors = {
+  "木工":     { bg:"#E6F1FB", color:"#185FA5" },
+  "塗装":     { bg:"#EAF3DE", color:"#3B6D11" },
+  "経師":     { bg:"#FAEEDA", color:"#854F0B" },
+  "発泡":     { bg:"#FBEAF0", color:"#993556" },
+  "営業":     { bg:"#EEEDFE", color:"#534AB7" },
+  "資材":     { bg:"#F1EFE8", color:"#5F5E5A" },
+  "美装建":   { bg:"#E1F5EE", color:"#0F6E56" },
+  "デザイン": { bg:"#FAECE7", color:"#993C1D" },
+  "レンタカー":{ bg:"#F1EFE8", color:"#444441" },
+  "営業（CC）":{ bg:"#EEEDFE", color:"#534AB7" },
+  "製作（SS）":{ bg:"#E6F5F1", color:"#0F6E56" },
+};
+
+const depts = ["すべて", ...Array.from(new Set(vehicles.map(v => v.dept)))];
+let currentDept = "すべて";
+let selectedNo = null;
+
+// 部門フィルターボタン生成
+const filtersEl = document.getElementById("deptFilters");
+depts.forEach(d => {
+  const btn = document.createElement("button");
+  btn.className = "dept-btn" + (d === "すべて" ? " active" : "");
+  btn.textContent = d;
+  btn.onclick = () => { currentDept = d; selectedNo = null; updateDeptButtons(); render(); };
+  filtersEl.appendChild(btn);
+});
+
+function updateDeptButtons() {
+  document.querySelectorAll(".dept-btn").forEach((btn, i) => {
+    const d = depts[i];
+    btn.classList.toggle("active", d === currentDept);
+    btn.style.background = "";
+    btn.style.color = "";
+    btn.style.border = "";
+    if (d === currentDept && deptColors[d]) {
+      btn.style.background = deptColors[d].bg;
+      btn.style.color = deptColors[d].color;
+    } else if (d === currentDept) {
+      btn.style.background = "#EEF5FD";
+      btn.style.color = "#185FA5";
+    }
+  });
+}
+
+function render() {
+  const q = document.getElementById("search").value.trim();
+  const filtered = vehicles.filter(v => {
+    const deptOk = currentDept === "すべて" || v.dept === currentDept;
+    const searchOk = !q || v.alias.includes(q) || v.name.includes(q) || v.plate.includes(q) || v.dept.includes(q);
+    return deptOk && searchOk;
+  });
+
+  const listEl = document.getElementById("list");
+  listEl.innerHTML = "";
+
+  if (filtered.length === 0) {
+    listEl.innerHTML = '<div class="empty">該当する車両がありません</div>';
+    hideDetail(); return;
+  }
+
+  filtered.forEach(v => {
+    const c = deptColors[v.dept] || { bg:"#F1EFE8", color:"#444" };
+    const card = document.createElement("div");
+    card.className = "card" + (selectedNo === v.no ? " selected" : "");
+    card.innerHTML = `
+      <div class="card-top">
+        <span class="card-alias">${v.alias || v.name}</span>
+        <span class="badge" style="background:${c.bg};color:${c.color}">${v.dept}</span>
+        ${v.note ? `<span class="badge badge-lease">${v.note}</span>` : ""}
+      </div>
+      <div class="card-sub">${v.name}　${v.plate}</div>
+    `;
+    card.onclick = () => {
+      selectedNo = selectedNo === v.no ? null : v.no;
+      render();
+    };
+    listEl.appendChild(card);
+  });
+
+  if (selectedNo !== null) {
+    const v = vehicles.find(x => x.no === selectedNo);
+    v ? showDetail(v) : hideDetail();
+  } else {
+    hideDetail();
+  }
+}
+
+function showDetail(v) {
+  const c = deptColors[v.dept] || { bg:"#F1EFE8", color:"#444" };
+  const rows = [
+    ["ナンバー", `<strong>${v.plate}</strong>`],
+    ["定員",     v.cap  || "―"],
+    ["燃料",     v.fuel || "―"],
+    ["全長",     v.len  != null ? v.len  + " cm" : "―"],
+    ["全幅",     v.wid  != null ? v.wid  + " cm" : "―"],
+    ["全高",     v.hgt  != null ? v.hgt  + " cm" : "―"],
+    ["備考",     v.note || "―"],
+  ].map(([l, val]) => `<tr><td>${l}</td><td>${val}</td></tr>`).join("");
+
+  // 寸法イメージ
+  let sizeHtml = "";
+  if (v.len && v.wid && v.hgt) {
+    const scale = 7;
+    const fw = Math.round(v.wid / scale), fh = Math.round(v.hgt / scale);
+    const sw = Math.round(v.len / scale), sh = Math.round(v.hgt / scale);
+    sizeHtml = `
+      <div class="size-box">
+        <div class="size-label">車体サイズイメージ（単位：cm）</div>
+        <div class="size-figures">
+          <div class="size-fig">
+            <div class="size-fig-label">正面</div>
+            <div style="width:${fw}px;height:${fh}px;border:2px solid #4a90d9;background:#EEF5FD;border-radius:3px;"></div>
+            <div class="size-dim">${v.wid}×${v.hgt}</div>
+          </div>
+          <div class="size-fig">
+            <div class="size-fig-label">側面</div>
+            <div style="width:${sw}px;height:${sh}px;border:2px solid #4a90d9;background:#EEF5FD;border-radius:3px;"></div>
+            <div class="size-dim">${v.len}×${v.hgt}</div>
+          </div>
+        </div>
+      </div>`;
+  }
+
+  // 車内写真
+  const hasImg = vehicleImages.indexOf(v.alias) !== -1;
+  const imgSrc = `${IMAGE_FOLDER}/${v.alias}${IMAGE_EXT}`;
+  const imgHtml = hasImg
+    ? `<div class="photo-box">
+        <div class="size-label">車内写真</div>
+        <img src="${imgSrc}" alt="${v.alias}車内" onclick="openModal('${imgSrc}')"
+          onerror="this.closest('.photo-box').innerHTML='<div class=\\'photo-empty\\'>写真が読み込めません</div>'">
+        <div class="photo-hint">クリックで拡大</div>
+       </div>`
+    : `<div class="photo-box photo-empty">写真未登録</div>`;
+
+  const detailEl = document.getElementById("detail");
+  detailEl.className = "detail show";
+  detailEl.innerHTML = `
+    <div class="detail-header">
+      <div>
+        <div class="detail-name">${v.alias || v.name}</div>
+        <div class="detail-sub">${v.name}</div>
+      </div>
+      <button class="close-btn" onclick="selectedNo=null;render()">✕</button>
+    </div>
+    <span class="badge" style="background:${c.bg};color:${c.color}">${v.dept}</span>
+    <hr class="detail-divider">
+    <table class="info"><tbody>${rows}</tbody></table>
+    ${sizeHtml}
+    ${imgHtml}
+  `;
+}
+
+function hideDetail() {
+  const d = document.getElementById("detail");
+  d.className = "detail";
+  d.innerHTML = "";
+}
+
+function openModal(src) {
+  document.getElementById("modal-img").src = src;
+  document.getElementById("modal").classList.add("show");
+}
+function closeModal() {
+  document.getElementById("modal").classList.remove("show");
+}
+document.addEventListener("keydown", e => { if (e.key === "Escape") closeModal(); });
+
+render();
+updateDeptButtons();
+</script>
+</body>
+</html>
